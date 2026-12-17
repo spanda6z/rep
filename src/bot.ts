@@ -1,7 +1,7 @@
 import { Bot, Context, InlineKeyboard } from "grammy";
 import { config } from "./config.js";
 import { getChainStatus, getTreasuryBalance, verifyTreasurySolTransfer } from "./solana.js";
-import { formatPairs, getRepPairs } from "./market.js";
+import { formatPairs, formatRepUsdPrice, getRepPairs } from "./market.js";
 import { addVerifiedJob, listJobs } from "./jobs.js";
 
 const REP_MINT = config.REP_MINT;
@@ -43,11 +43,14 @@ function mainMenu() {
     .text("📦 Packages", "packages").text("💰 Treasury", "treasury").row()
     .text("📋 My Jobs", "jobs").text("ℹ️ Status", "status");
 }
-function homeText() {
+async function homeText() {
   const configured = PACKAGE_NAMES.filter(name => config.PACKAGE_AMOUNTS[name] !== null).length;
+  let price = "Price unavailable";
+  try { price = formatRepUsdPrice(await getRepPairs()); } catch { /* keep dashboard available if market data is down */ }
   return [
     "🦩 REP AMM BOT", "",
     "REP liquidity operations, directly from Telegram.", "",
+    `💵 REP price: ${price}`,
     "📊 Monitor REP — price, market cap, liquidity, volume and market activity.",
     "💧 Inspect the AMM pool — discover REP pools and review reported liquidity.",
     "📦 Choose an operation — FLOOR, MOMENTUM, TRENDING or WHALE ACCUMULATION.",
@@ -155,7 +158,7 @@ export function createBot() {
   const bot = new Bot(config.TELEGRAM_BOT_TOKEN);
   bot.command(["start", "help"], async ctx => {
     if (!adminOnly(ctx)) return;
-    await ctx.reply(homeText(), { reply_markup: mainMenu() });
+    await ctx.reply(await homeText(), { reply_markup: mainMenu() });
   });
   bot.command("status", async ctx => { if (adminOnly(ctx)) await safeAction(ctx, () => showStatus(ctx)); });
   bot.command("market", async ctx => { if (adminOnly(ctx)) await safeAction(ctx, () => showMarket(ctx)); });
@@ -168,7 +171,7 @@ export function createBot() {
     await ctx.answerCallbackQuery();
     await safeAction(ctx, async () => {
       switch (data) {
-        case "home": await present(ctx, homeText(), { reply_markup: mainMenu() }); break;
+        case "home": await present(ctx, await homeText(), { reply_markup: mainMenu() }); break;
         case "market": await showMarket(ctx); break;
         case "pool": await showPool(ctx); break;
         case "packages": await showPackages(ctx); break;

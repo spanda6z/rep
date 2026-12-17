@@ -186,7 +186,7 @@ export function createBot() {
     await ctx.reply("Checking transaction on Solana Mainnet at finalized commitment…");
     try {
       const verified = await verifyTreasurySolTransfer(signature, parseLamports(pending.amountSol));
-      const jobId = `REP-${verified.slot}-${ctx.from.id}`;
+      const jobId = `REP-${verified.slot}-${verified.signature.slice(0, 8)}`;
       await addVerifiedJob({
         id: jobId, packageName: pending.packageName, amountSol: pending.amountSol,
         telegramUserId: ctx.from.id, sourceWallet: verified.source, treasuryWallet: verified.destination,

@@ -19,6 +19,24 @@ function adminOnly(ctx: Context): boolean {
   void ctx.reply("⛔ This bot is restricted to authorized administrators.");
   return false;
 }
+
+// Callback navigation edits the existing bot message instead of appending a new one.
+// Slash commands and standalone messages still create a new message.
+async function present(ctx: Context, text: string, options: any = {}) {
+  const message = ctx.callbackQuery?.message;
+  if (message && !("date" in message && "new_chat_members" in message)) {
+    try {
+      await ctx.api.editMessageText(message.chat.id, message.message_id, text, options);
+      return;
+    } catch (error) {
+      const description = error instanceof Error ? error.message : String(error);
+      if (description.includes("message is not modified")) return;
+      throw error;
+    }
+  }
+  await ctx.reply(text, options);
+}
+
 function mainMenu() {
   return new InlineKeyboard()
     .text("📊 Market", "market").text("💧 AMM Pool", "pool").row()
@@ -46,16 +64,16 @@ function homeText() {
 }
 async function showMarket(ctx: Context) {
   const pairs = await getRepPairs();
-  await ctx.reply(formatPairs(pairs), { reply_markup: mainMenu(), link_preview_options: { is_disabled: true } });
+  await present(ctx, formatPairs(pairs), { reply_markup: mainMenu(), link_preview_options: { is_disabled: true } });
 }
 async function showPool(ctx: Context) {
   const pairs = await getRepPairs();
   if (!pairs.length) {
-    await ctx.reply("💧 REP AMM POOL\n\nNo REP/Solana pool was returned by DexScreener. Pool identity and liquidity cannot yet be confirmed.", { reply_markup: mainMenu() });
+    await present(ctx, "💧 REP AMM POOL\n\nNo REP/Solana pool was returned by DexScreener. Pool identity and liquidity cannot yet be confirmed.", { reply_markup: mainMenu() });
     return;
   }
   const best = pairs[0]!;
-  await ctx.reply([
+  await present(ctx, [
     "💧 REP AMM POOL", "", `DEX: ${best.dexId ?? "Unknown"}`,
     `Pool: ${best.pairAddress ?? "Not reported"}`,
     `Liquidity: ${best.liquidity?.usd != null ? "$" + Math.round(best.liquidity.usd).toLocaleString("en-US") : "n/a"}`,
@@ -65,12 +83,12 @@ async function showPool(ctx: Context) {
 }
 async function showTreasury(ctx: Context) {
   const sol = await getTreasuryBalance();
-  await ctx.reply(`💰 REP TREASURY\n\nAddress:\n${TREASURY}\n\nSOL balance: ${sol.toFixed(6)} SOL\n\nExplorer: https://solscan.io/account/${TREASURY}\n\nThis bot verifies incoming deposits only. It does not move treasury funds.`, { reply_markup: mainMenu(), link_preview_options: { is_disabled: true } });
+  await present(ctx, `💰 REP TREASURY\n\nAddress:\n${TREASURY}\n\nSOL balance: ${sol.toFixed(6)} SOL\n\nExplorer: https://solscan.io/account/${TREASURY}\n\nThis bot verifies incoming deposits only. It does not move treasury funds.`, { reply_markup: mainMenu(), link_preview_options: { is_disabled: true } });
 }
 async function showStatus(ctx: Context) {
   const s = await getChainStatus();
   const configured = PACKAGE_NAMES.filter(name => config.PACKAGE_AMOUNTS[name] !== null).length;
-  await ctx.reply([
+  await present(ctx, [
     "ℹ️ REP AMM BOT STATUS", "", "Network: Solana Mainnet", `Slot: ${s.slot}`,
     `REP mint account: ${s.mintExists ? "Found" : "Not found"}`, `Mint owner: ${s.mintOwner ?? "n/a"}`,
     `Decimals: ${s.decimals}`, `Supply: ${s.supply}`, `Treasury SOL: ${s.treasurySol.toFixed(6)}`,
@@ -83,7 +101,7 @@ async function showPackages(ctx: Context) {
     .text("🧱 FLOOR", "package:FLOOR").text("🚀 MOMENTUM", "package:MOMENTUM").row()
     .text("🔥 TRENDING", "package:TRENDING").text("🐋 WHALE ACCUMULATION", "package:WHALE ACCUMULATION").row()
     .text("⬅️ Main menu", "home");
-  await ctx.reply("📦 REP OPERATION PACKAGES\n\nChoose a package to review its configured SOL funding amount and treasury destination. Funding is enabled only for packages with an explicit amount configured by the operator.", { reply_markup: keyboard });
+  await present(ctx, "📦 REP OPERATION PACKAGES\n\nChoose a package to review its configured SOL funding amount and treasury destination. Funding is enabled only for packages with an explicit amount configured by the operator.", { reply_markup: keyboard });
 }
 function parseLamports(sol: string): number {
   const [whole, fraction = ""] = sol.split(".");
@@ -94,13 +112,13 @@ function parseLamports(sol: string): number {
 async function showPackage(ctx: Context, name: PackageName) {
   const amount = config.PACKAGE_AMOUNTS[name];
   if (!amount) {
-    await ctx.reply(`📦 ${name}\n\nFunding amount: NOT CONFIGURED\n\nAn operator must set the package's SOL allocation in the deployment environment before this package can accept funding.`, {
+    await present(ctx, `📦 ${name}\n\nFunding amount: NOT CONFIGURED\n\nAn operator must set the package's SOL allocation in the deployment environment before this package can accept funding.`, {
       reply_markup: new InlineKeyboard().text("📦 Back to packages", "packages").text("🏠 Main menu", "home")
     });
     return;
   }
   const keyboard = new InlineKeyboard().text("💰 Fund this package", `fund:${name}`).row().text("📦 Back to packages", "packages").text("🏠 Main menu", "home");
-  await ctx.reply([
+  await present(ctx, [
     `📦 ${name}`, "", `Funding amount: ${amount} SOL`,
     `Treasury: ${TREASURY}`, "Asset: Native SOL",
     "Verification: Solana finalized transaction", "",
@@ -113,7 +131,7 @@ async function showJobs(ctx: Context) {
   if (!userId) return;
   const jobs = await listJobs(userId);
   if (!jobs.length) {
-    await ctx.reply("📋 MY JOBS\n\nNo verified funding jobs found for your Telegram account.", { reply_markup: mainMenu() });
+    await present(ctx, "📋 MY JOBS\n\nNo verified funding jobs found for your Telegram account.", { reply_markup: mainMenu() });
     return;
   }
   const lines = jobs.slice(0, 10).map((job, index) => [
@@ -124,13 +142,13 @@ async function showJobs(ctx: Context) {
     `Slot: ${job.slot}`,
     `Explorer: https://solscan.io/tx/${job.signature}`
   ].join("\n"));
-  await ctx.reply("📋 MY JOBS\n\n" + lines.join("\n\n"), { reply_markup: mainMenu(), link_preview_options: { is_disabled: true } });
+  await present(ctx, "📋 MY JOBS\n\n" + lines.join("\n\n"), { reply_markup: mainMenu(), link_preview_options: { is_disabled: true } });
 }
 async function safeAction(ctx: Context, action: () => Promise<void>) {
   try { await action(); }
   catch (error) {
     const message = error instanceof Error ? error.message : "Unknown error";
-    await ctx.reply(`Request failed: ${message}`, { reply_markup: mainMenu() });
+    await present(ctx, `Request failed: ${message}`, { reply_markup: mainMenu() });
   }
 }
 export function createBot() {
@@ -150,7 +168,7 @@ export function createBot() {
     await ctx.answerCallbackQuery();
     await safeAction(ctx, async () => {
       switch (data) {
-        case "home": await ctx.reply(homeText(), { reply_markup: mainMenu() }); break;
+        case "home": await present(ctx, homeText(), { reply_markup: mainMenu() }); break;
         case "market": await showMarket(ctx); break;
         case "pool": await showPool(ctx); break;
         case "packages": await showPackages(ctx); break;
@@ -167,10 +185,10 @@ export function createBot() {
             const userId = ctx.from.id;
             if (!PACKAGE_NAMES.includes(name) || !amount) throw new Error("This package is not configured for funding.");
             pendingFunding.set(userId, { packageName: name, amountSol: amount });
-            await ctx.reply(`Funding selected: ${name}\nAmount: ${amount} SOL\nTreasury: ${TREASURY}\n\nSend the exact amount in one native SOL transfer, wait for finalized confirmation, then paste the transaction signature in this chat.\n\nNo private key or seed phrase is needed.`, { reply_markup: new InlineKeyboard().text("Cancel", "cancel_funding") });
+            await present(ctx, `Funding selected: ${name}\nAmount: ${amount} SOL\nTreasury: ${TREASURY}\n\nSend the exact amount in one native SOL transfer, wait for finalized confirmation, then paste the transaction signature in this chat.\n\nNo private key or seed phrase is needed.`, { reply_markup: new InlineKeyboard().text("Cancel", "cancel_funding") });
           } else if (data === "cancel_funding") {
             pendingFunding.delete(ctx.from.id);
-            await ctx.reply("Funding verification cancelled.", { reply_markup: mainMenu() });
+            await present(ctx, "Funding verification cancelled.", { reply_markup: mainMenu() });
           }
         }
       }

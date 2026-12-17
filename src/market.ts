@@ -34,7 +34,7 @@ export function formatPairs(pairs: Pair[]): string {
     const lines = [
       `${i + 1}. ${p.dexId ?? "Unknown DEX"} — REP/${counter ?? "?"}`,
       `Pool: ${p.pairAddress ?? "n/a"}`,
-      `Price: ${p.priceUsd ? "$" + Number(p.priceUsd).toPrecision(6) : "n/a"}`,
+      `REP price: ${repIsBase && p.priceUsd ? "$" + Number(p.priceUsd).toPrecision(6) : "n/a (REP is quote token or price unavailable)"}`,
       `Liquidity: ${p.liquidity?.usd != null ? "$" + Math.round(p.liquidity.usd).toLocaleString("en-US") : "n/a"}`,
       `24h volume: ${p.volume?.h24 != null ? "$" + Math.round(p.volume.h24).toLocaleString("en-US") : "n/a"}`,
       `24h change: ${p.priceChange?.h24 != null ? p.priceChange.h24.toFixed(2) + "%" : "n/a"}`,

@@ -48,7 +48,7 @@ export function createBot() {
     if (!adminOnly(ctx)) return;
     try {
       const pairs = await getRepPairs();
-      await ctx.reply(formatPairs(pairs), { disable_web_page_preview: true });
+      await ctx.reply(formatPairs(pairs));
     } catch (error) {
       await ctx.reply(`Market lookup failed: ${error instanceof Error ? error.message : "unknown error"}`);
     }
@@ -61,7 +61,7 @@ export function createBot() {
       await ctx.reply(
         `REP TREASURY\nAddress: ${config.TREASURY_WALLET}\nSOL: ${sol.toFixed(6)}\n` +
         `Explorer: https://solscan.io/account/${config.TREASURY_WALLET}`
-      , { disable_web_page_preview: true });
+      );
     } catch (error) {
       await ctx.reply(`Treasury lookup failed: ${error instanceof Error ? error.message : "unknown error"}`);
     }

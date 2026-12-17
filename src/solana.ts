@@ -23,6 +23,8 @@ async function rpc<T>(method: string, params: unknown[] = []): Promise<T> {
   }
 }
 
+type BalanceResult = { value: number };
+
 export async function getChainStatus() {
   if (!isSolanaAddress(config.REP_MINT)) throw new Error("REP_MINT is not a valid 32-byte Solana address");
   if (!isSolanaAddress(config.TREASURY_WALLET)) throw new Error("TREASURY_WALLET is not a valid 32-byte Solana address");
@@ -32,7 +34,7 @@ export async function getChainStatus() {
     rpc<{ value: { owner: string; executable: boolean; data: [string, string] } | null }>(
       "getAccountInfo", [config.REP_MINT, { encoding: "base64", commitment: "confirmed" }]
     ),
-    rpc<number>("getBalance", [config.TREASURY_WALLET, { commitment: "confirmed" }]),
+    rpc<BalanceResult>("getBalance", [config.TREASURY_WALLET, { commitment: "confirmed" }]),
     rpc<{ value: { amount: string; decimals: number; uiAmountString: string } }>(
       "getTokenSupply", [config.REP_MINT, { commitment: "confirmed" }]
     )
@@ -43,7 +45,7 @@ export async function getChainStatus() {
     mintExists: mintAccount.value !== null,
     mintOwner: mintAccount.value?.owner ?? null,
     mintExecutable: mintAccount.value?.executable ?? null,
-    treasurySol: treasuryBalance / 1_000_000_000,
+    treasurySol: treasuryBalance.value / 1_000_000_000,
     supply: supply.value.uiAmountString,
     decimals: supply.value.decimals,
     supplyRaw: supply.value.amount
@@ -52,6 +54,6 @@ export async function getChainStatus() {
 
 export async function getTreasuryBalance() {
   if (!isSolanaAddress(config.TREASURY_WALLET)) throw new Error("Invalid treasury public key");
-  const lamports = await rpc<number>("getBalance", [config.TREASURY_WALLET, { commitment: "confirmed" }]);
-  return lamports / 1_000_000_000;
+  const balance = await rpc<BalanceResult>("getBalance", [config.TREASURY_WALLET, { commitment: "confirmed" }]);
+  return balance.value / 1_000_000_000;
 }
